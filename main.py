@@ -4,6 +4,7 @@ Open the sign-in page headfully with Playwright
 and wait until user presses Enter in the console.
 """
 
+from xpost import parse_xpost_from_article
 from playwright.sync_api import sync_playwright
 
 # -------- Config -------- #
@@ -39,6 +40,7 @@ def stream_articles(page,
     - max_idle_cycles: stop after this many consecutive cycles with no new articles
     - max_articles: optional hard cap on number of articles to collect
     """
+    posts = []
     seen_keys = set()
     idle_cycles = 0
     total = 0
@@ -47,20 +49,43 @@ def stream_articles(page,
     page.wait_for_selector("article")  # first batch present
 
     while True:
-        # 1) Snapshot currently visible/recently loaded articles
-        handles = page.query_selector_all("article")
+        # 1) Snapshot currently visible/recently loaded articles (use Locator)
+        articles = page.locator("article")
+        count = articles.count()
         new_in_cycle = 0
-        for el in handles:
-            key = _article_key(page, el)
+
+        for i in range(count):
+            art = articles.nth(i)
+
+            # Build a stable dedupe key (use a handle just for the key)
+            try:
+                handle = art.element_handle()
+                if handle is None:
+                    continue
+                key = _article_key(page, handle)  # your existing keyer that expects a handle
+            except Exception:
+                # Fallback: hash current text via the Locator if handle failed
+                try:
+                    txt = (art.inner_text() or "").strip()
+                    norm = " ".join(txt.split())
+                    import hashlib
+                    key = "sha1:" + hashlib.sha1(norm.encode("utf-8", "ignore")).hexdigest()
+                except Exception:
+                    continue
+
             if key in seen_keys:
                 continue
-            text = (el.inner_text() or "").strip()
-            if not text:
-                continue
             seen_keys.add(key)
-            total += 1
-            new_in_cycle += 1
-            print(f"\n--- Article {total} ---\n{text}\n")
+
+            try:
+                # Parse with the Locator-based parser
+                new_x_post = parse_xpost_from_article(art)
+                posts.append(new_x_post)
+                total += 1
+                new_in_cycle += 1
+                print(f"\n--- Article {total} ---\n{new_x_post}\n")
+            except Exception as e:
+                print(f"[!] Failed to parse one article: {e}")
 
             if max_articles and total >= max_articles:
                 print(f"[i] Reached max_articles={max_articles}.")
@@ -75,7 +100,7 @@ def stream_articles(page,
         else:
             idle_cycles = 0
 
-        # 3) Scroll further to trigger more loading (mouse wheel is resilient)
+        # 3) Scroll further to trigger more loading
         page.mouse.wheel(0, 2000)
         page.wait_for_timeout(scroll_pause_ms)
 
