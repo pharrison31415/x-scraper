@@ -13,26 +13,71 @@ LOGIN_PATH  = "/i/flow/login"   # adjust if needed
 
 TUCKER_CARLSON_COMMUNITY_PATH = "/i/communities/1669845440739569664"
 
+import hashlib
+from typing import Optional
 
-def scrape_community(page, path, max_scrolls, scroll_pause=2000):
-    target_url = f"{SCHEME}://{BASE_URL}{path}"
-    print(f"[i] Navigating to {target_url} ...")
-    page.goto(target_url, wait_until="domcontentloaded")
+def _article_key(page, el) -> str:
+    """Build a stable key for an article: prefer DOM id/data-*; else hash of text."""
+    # for attr in ("id", "data-id", "data-item-id", "data-testid", "data-article-id"):
+    #     val = el.get_attribute(attr)
+    #     if val:
+    #         return f"{attr}:{val}"
+    # Fallback: hash normalized text (works even if DOM recycles)
+    text = el.inner_text() or ""
+    norm = " ".join(text.split())
+    return "sha1:" + hashlib.sha1(norm.encode("utf-8", errors="ignore")).hexdigest()
 
-    page.wait_for_selector("article")
+def stream_articles(page,
+                    scroll_pause_ms: int = 1200,
+                    max_idle_cycles: int = 8,
+                    max_articles: Optional[int] = None):
+    """
+    Continuously scrolls and prints each <article>'s text exactly once,
+    even if the DOM recycles items.
 
-    for i in range(max_scrolls):
-        # Scroll to bottom
-        page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-        page.wait_for_timeout(scroll_pause)  # give time for new content to load
-        print(f"[i] Scrolled {i+1}/{max_scrolls}")
+    - scroll_pause_ms: wait after each scroll to let content load
+    - max_idle_cycles: stop after this many consecutive cycles with no new articles
+    - max_articles: optional hard cap on number of articles to collect
+    """
+    seen_keys = set()
+    idle_cycles = 0
+    total = 0
 
-    # Collect all articles after scrolling
-    articles = page.locator("article").all_text_contents()
+    # Ensure we start on the target page before calling this
+    page.wait_for_selector("article")  # first batch present
 
-    print(f"[+] Found {len(articles)} <article> elements")
-    for idx, text in enumerate(articles, start=1):
-        print(f"\n--- Article {idx} ---\n{text}\n")
+    while True:
+        # 1) Snapshot currently visible/recently loaded articles
+        handles = page.query_selector_all("article")
+        new_in_cycle = 0
+        for el in handles:
+            key = _article_key(page, el)
+            if key in seen_keys:
+                continue
+            text = (el.inner_text() or "").strip()
+            if not text:
+                continue
+            seen_keys.add(key)
+            total += 1
+            new_in_cycle += 1
+            print(f"\n--- Article {total} ---\n{text}\n")
+
+            if max_articles and total >= max_articles:
+                print(f"[i] Reached max_articles={max_articles}.")
+                return
+
+        # 2) Decide to continue or stop
+        if new_in_cycle == 0:
+            idle_cycles += 1
+            if idle_cycles >= max_idle_cycles:
+                print(f"[i] No new articles for {max_idle_cycles} cycles. Stopping.")
+                return
+        else:
+            idle_cycles = 0
+
+        # 3) Scroll further to trigger more loading (mouse wheel is resilient)
+        page.mouse.wheel(0, 2000)
+        page.wait_for_timeout(scroll_pause_ms)
 
 def main():
     signin_url = f"{SCHEME}://{BASE_URL}{LOGIN_PATH}"
@@ -48,13 +93,16 @@ def main():
         # Block here until user presses Enter in console
         input("\nPress [Enter] after you finish interacting with the browser...")
 
-        # You can inspect cookies, storage, etc. before closing:
-        cookies = context.cookies()
-        print(f"[i] Retrieved {len(cookies)} cookies from the session")
-        for c in cookies:
-            print(f" - {c['name']}={c['value']} (domain={c['domain']})")
+        # # You can inspect cookies, storage, etc. before closing:
+        # cookies = context.cookies()
+        # print(f"[i] Retrieved {len(cookies)} cookies from the session")
+        # for c in cookies:
+        #     print(f" - {c['name']}={c['value']} (domain={c['domain']})")
 
-        scrape_community(page, TUCKER_CARLSON_COMMUNITY_PATH)
+        target_url = f"{SCHEME}://{BASE_URL}{TUCKER_CARLSON_COMMUNITY_PATH}"
+        page.goto(target_url, wait_until="domcontentloaded")
+
+        stream_articles(page)
 
         browser.close()
 
