@@ -17,14 +17,9 @@ def main():
         page.goto(signin_url, wait_until="domcontentloaded")
 
         # Block here until user presses Enter in console
-        input("\nPress [Enter] after you finish interacting with the browser...")
+        input("\nPress [Enter] once you have finished logging in...")
 
-        # # You can inspect cookies, storage, etc. before closing:
-        # cookies = context.cookies()
-        # print(f"[i] Retrieved {len(cookies)} cookies from the session")
-        # for c in cookies:
-        #     print(f" - {c['name']}={c['value']} (domain={c['domain']})")
-
+        # Run payload
         payload(page)
 
         browser.close()

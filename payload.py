@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 
-import const
-import scroll_community
+import scroll_user
 
 def payload(page):
-    return scroll_community.payload(page, const.CommunityPaths.CONSERVATIVE_FUN)
+    return scroll_user.payload(page, "Sneak0o")
+
+
+# usernames of interest
+# 8nordfroggy8
