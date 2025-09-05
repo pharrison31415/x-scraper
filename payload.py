@@ -93,7 +93,7 @@ def stream_articles(page,
 
 def payload(page):
 
-    target_url = f"{const.SCHEME}://{const.BASE_URL}{const.CommunityPaths.TUCKER_CARLSON}"
+    target_url = f"{const.SCHEME}://{const.BASE_URL}{const.CommunityPaths.CONSERVATIVE_FUN}"
     page.goto(target_url, wait_until="domcontentloaded")
 
     stream_articles(page)
