@@ -2,6 +2,7 @@ from __future__ import annotations
 from typing import List, Optional
 import re
 from datetime import datetime
+from playwright.sync_api import Locator
 
 def int_to_human(n: int | None) -> str:
     if n is None:
@@ -55,24 +56,24 @@ def human_to_int(s: str) -> Optional[int]:
     return int(round(num * mult))
 
 
-def first_text(locator) -> Optional[str]:
+def first_text(locator: Locator) -> Optional[str]:
     try:
-        txt = locator.first.inner_text()
+        txt = locator.first.inner_text(timeout=1000)
         return txt.strip() if txt else None
     except Exception:
         return None
 
 
-def text_contents(locator) -> List[str]:
+def text_contents(locator: Locator) -> List[str]:
     try:
         return [t.strip() for t in locator.all_text_contents() if t and t.strip()]
     except Exception:
         return []
 
 
-def attr(locator, name: str) -> Optional[str]:
+def attr(locator: Locator, name: str) -> Optional[str]:
     try:
-        val = locator.first.get_attribute(name)
+        val = locator.first.get_attribute(name, timeout=1000)
         return val if val is not None else None
     except Exception:
         return None

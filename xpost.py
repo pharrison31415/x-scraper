@@ -91,7 +91,6 @@ class XPost:
     media: List[Media] = field(default_factory=list)
 
     counts: Counts = field(default_factory=Counts)
-
     def __str__(self):
         name = self.author_display_name or ""
         handle = self.author_handle or ""
@@ -105,13 +104,22 @@ class XPost:
         # post body (collapse whitespace)
         body = (self.text or "").strip()
 
-        # media summary (show up to 3 URLs)
+        # media summary (up to 3; show alt text if present)
         media_line = ""
         if self.media:
-            shown = [m.url for m in self.media[:3] if m.url]
-            extra = len(self.media) - len(shown)
-            if shown:
-                media_line = "Media: " + ", ".join(shown) + (f" (+{extra} more)" if extra > 0 else "")
+            items = []
+            for m in self.media[:3]:
+                alt = (m.alt or "").strip()
+                if alt:
+                    # collapse internal whitespace
+                    alt = " ".join(alt.split())
+                    items.append(f"{alt}" + (f" ({m.url})" if m.url else ""))
+                elif m.url:
+                    items.append(m.url)
+
+            extra = max(0, len(self.media) - len(self.media[:3]))
+            if items:
+                media_line = "Media: " + ", ".join(items) + (f" (+{extra} more)" if extra > 0 else "")
 
         counts_line = str(self.counts) if self.counts else ""
 

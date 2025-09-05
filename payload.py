@@ -6,14 +6,20 @@ from typing import Optional
 import const
 from xpost import parse_xpost_from_article
 
-def _article_key(page, el) -> str:
-    """Build a stable key for an article: prefer DOM id/data-*; else hash of text."""
-    # for attr in ("id", "data-id", "data-item-id", "data-testid", "data-article-id"):
-    #     val = el.get_attribute(attr)
-    #     if val:
-    #         return f"{attr}:{val}"
-    # Fallback: hash normalized text (works even if DOM recycles)
-    text = el.inner_text() or ""
+def article_key(art) -> str:
+    """Build a stable key for an article via hash of text."""
+    text = ""
+    try:
+        text = art.inner_text() or ""
+    except Exception:
+        # Try via ElementHandle if locator text failed
+        try:
+            handle = art.element_handle()
+            if handle:
+                text = handle.inner_text() or ""
+        except Exception:
+            text = ""
+
     norm = " ".join(text.split())
     return "sha1:" + hashlib.sha1(norm.encode("utf-8", errors="ignore")).hexdigest()
 
@@ -46,21 +52,12 @@ def stream_articles(page,
         for i in range(count):
             art = articles.nth(i)
 
-            # Build a stable dedupe key (use a handle just for the key)
+            # Build a stable dedupe key using the unified keyer
             try:
-                handle = art.element_handle()
-                if handle is None:
-                    continue
-                key = _article_key(page, handle)  # your existing keyer that expects a handle
+                key = article_key(art)
             except Exception:
-                # Fallback: hash current text via the Locator if handle failed
-                try:
-                    txt = (art.inner_text() or "").strip()
-                    norm = " ".join(txt.split())
-                    import hashlib
-                    key = "sha1:" + hashlib.sha1(norm.encode("utf-8", "ignore")).hexdigest()
-                except Exception:
-                    continue
+                # If we truly can't key it, skip
+                continue
 
             if key in seen_keys:
                 continue
@@ -95,10 +92,8 @@ def stream_articles(page,
 
 
 def payload(page):
-    
-    TUCKER_CARLSON_COMMUNITY_PATH = "/i/communities/1669845440739569664"
 
-    target_url = f"{const.SCHEME}://{const.BASE_URL}{TUCKER_CARLSON_COMMUNITY_PATH}"
+    target_url = f"{const.SCHEME}://{const.BASE_URL}{const.CommunityPaths.TUCKER_CARLSON}"
     page.goto(target_url, wait_until="domcontentloaded")
 
     stream_articles(page)
